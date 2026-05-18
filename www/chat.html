@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AsynapRous Premium Chat</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --bg-panel: #1e293b;
+            --accent: #38bdf8;
+            --accent-glow: rgba(56, 189, 248, 0.3);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --success: #22c55e;
+            --danger: #ef4444;
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-main);
+            margin: 0; display: flex; height: 100vh; overflow: hidden;
+        }
+
+        .sidebar {
+            width: 300px; background: var(--bg-panel);
+            border-right: 1px solid rgba(255,255,255,0.1);
+            display: flex; flex-direction: column;
+            box-shadow: 10px 0 30px rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+
+        .sidebar-header {
+            padding: 25px; font-size: 1.2rem; font-weight: 600;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            color: var(--accent); letter-spacing: 1px;
+        }
+
+        .peer-list-wrapper { flex: 1; overflow-y: auto; padding: 15px; }
+        
+        .peer-item {
+            padding: 12px 15px; margin-bottom: 8px; border-radius: 12px;
+            cursor: pointer; display: flex; align-items: center;
+            transition: all 0.2s;
+            background: rgba(255,255,255,0.02);
+        }
+
+        .peer-item:hover { background: rgba(255,255,255,0.08); }
+        .peer-item.active { background: rgba(56, 189, 248, 0.15); border: 1px solid var(--accent); }
+
+        .broadcast-item {
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(56, 189, 248, 0.05));
+            margin-bottom: 20px;
+        }
+
+        .unread-dot {
+            width: 10px; height: 10px; background: var(--danger);
+            border-radius: 50%; margin-left: auto;
+            box-shadow: 0 0 8px var(--danger);
+        }
+
+        .chat-main { flex: 1; display: flex; flex-direction: column; background: var(--bg-dark); }
+        
+        .chat-header {
+            padding: 15px 30px; background: rgba(30, 41, 59, 0.8);
+            backdrop-filter: blur(10px); border-bottom: 1px solid rgba(255,255,255,0.05);
+            display: flex; align-items: center; justify-content: space-between;
+        }
+
+        .avatar-circle {
+            width: 36px; height: 36px; background: var(--accent);
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-weight: 600; color: #000; margin-right: 12px;
+        }
+
+        #message-area {
+            flex: 1; overflow-y: auto; padding: 30px;
+            display: flex; flex-direction: column; gap: 15px;
+        }
+
+        .message {
+            max-width: 65%; padding: 12px 18px; border-radius: 16px;
+            position: relative; animation: slideUp 0.3s ease-out;
+        }
+
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .msg-sent { align-self: flex-end; background: var(--accent); color: #000; }
+        .msg-received { align-self: flex-start; background: var(--bg-panel); }
+
+        .input-area {
+            padding: 20px 30px; background: var(--bg-panel);
+            display: flex; gap: 12px;
+        }
+
+        input {
+            flex: 1; padding: 12px 18px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);
+            background: var(--bg-dark); color: white; outline: none;
+        }
+
+        button.send-btn {
+            padding: 0 20px; background: var(--accent); border: none; border-radius: 10px;
+            cursor: pointer; font-weight: 600; color: #000;
+        }
+
+        .status-bar { padding: 5px 30px; font-size: 0.7rem; background: #0a0f1d; color: var(--text-muted); }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div class="sidebar-header">AsynapRous P2P</div>
+    <div class="peer-list-wrapper">
+        <div class="peer-item broadcast-item active" id="channel-all" onclick="setChannel('all')">
+            <div style="font-size: 1.2rem; margin-right: 12px;">🌍</div>
+            <div style="flex:1">
+                <div style="font-weight: 600;">Broadcast Channel</div>
+            </div>
+            <div class="unread-dot" id="broadcast-dot" style="display:none"></div>
+        </div>
+        
+        <div style="font-size: 0.65rem; color: var(--text-muted); padding: 10px 5px; text-transform: uppercase; letter-spacing: 1px;">Direct Messages</div>
+        <div id="peers-container">
+            <!-- PEERS WILL BE RENDERED HERE -->
+        </div>
+    </div>
+</div>
+
+<div class="chat-main">
+    <div class="status-bar">
+        Tracker: <span id="tracker-status">Connecting...</span> | 
+        Address: <span id="my-address">...</span>
+    </div>
+    <div class="chat-header">
+        <div style="display: flex; align-items: center;">
+            <div class="avatar-circle" id="user-avatar-top">?</div>
+            <div>
+                <div style="font-weight: 600;">{{username}}</div>
+                <div id="chat-target" style="font-size: 0.75rem; color: var(--accent)"># Broadcast</div>
+            </div>
+        </div>
+        <button onclick="registerWithTracker()" style="background: transparent; color: var(--text-muted); border: 1px solid rgba(255,255,255,0.1); padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 0.7rem;">Refresh</button>
+    </div>
+
+    <div id="message-area"></div>
+
+    <div class="input-area">
+        <input type="text" id="msg-input" placeholder="Message..." onkeypress="if(event.key==='Enter') sendMsg()">
+        <button class="send-btn" onclick="sendMsg()">Send</button>
+    </div>
+</div>
+
+<script>
+    // INITIALIZE CONSTANTS FIRST
+    const MY_USER = "{{username}}";
+    const TRACKER_PORT = 5000;
+    const trackerIp = window.location.hostname; //Change your ip here 
+    
+    let activeChannel = 'all';
+    let unreadChannels = new Set();
+    let messageCounts = {};
+    let lastMsgCount = -1;
+    let cachedPeers = [];
+
+    document.getElementById('user-avatar-top').innerText = MY_USER.charAt(0).toUpperCase();
+    document.getElementById('my-address').innerText = window.location.hostname + ":" + (window.location.port || "80");
+
+    function setChannel(ch) {
+        activeChannel = ch;
+        unreadChannels.delete(ch);
+        document.querySelectorAll('.peer-item').forEach(el => el.classList.remove('active'));
+        if (ch === 'all') {
+            document.getElementById('channel-all').classList.add('active');
+            document.getElementById('chat-target').innerText = "# Broadcast Channel";
+        } else {
+            const el = document.querySelector(`.peer-item[data-username="${ch}"]`);
+            if (el) el.classList.add('active');
+            document.getElementById('chat-target').innerText = "@ " + ch;
+        }
+        lastMsgCount = -1;
+        updateChat();
+        updatePeerList();
+    }
+
+    async function registerWithTracker() {
+        try {
+            const resp = await fetch(`http://${trackerIp}:${TRACKER_PORT}/register`, {
+                method: 'POST',
+                body: JSON.stringify({ 
+                    username: MY_USER, 
+                    ip: window.location.hostname, 
+                    port: window.location.port || "80" 
+                }),
+                headers: { 'Content-Type': 'application/json' }
+            });
+            if(resp.ok) {
+                document.getElementById('tracker-status').innerText = "Connected";
+                document.getElementById('tracker-status').style.color = "var(--success)";
+            }
+        } catch (e) {
+            document.getElementById('tracker-status').innerText = "Offline";
+            document.getElementById('tracker-status').style.color = "var(--danger)";
+        }
+    }
+
+    async function updatePeerList() {
+        let peers = cachedPeers;
+        try {
+            const resp = await fetch(`http://${trackerIp}:${TRACKER_PORT}/get-list`);
+            if (resp.ok) {
+                peers = await resp.json();
+                cachedPeers = peers;
+            }
+        } catch (e) { console.warn("Tracker fetch failed, using cache."); }
+
+        document.getElementById('broadcast-dot').style.display = unreadChannels.has('all') ? 'block' : 'none';
+        
+        const listElem = document.getElementById('peers-container');
+        if (!listElem) return;
+
+        listElem.innerHTML = peers.map(p => `
+            <div class="peer-item ${activeChannel === p.username ? 'active' : ''}" data-username="${p.username}" onclick="setChannel('${p.username}')">
+                <div class="avatar-circle" style="width: 28px; height: 28px; font-size: 0.7rem; margin-right: 10px; background: ${p.username === MY_USER ? 'var(--accent)' : '#475569'}">
+                    ${p.username.charAt(0).toUpperCase()}
+                </div>
+                <div style="flex:1">
+                    <div style="font-weight: 600; font-size: 0.85rem;">${p.username} ${p.username === MY_USER ? '(You)' : ''}</div>
+                    <div style="font-size: 0.6rem; opacity: 0.5;">${p.ip}:${p.port}</div>
+                </div>
+                ${unreadChannels.has(p.username) ? '<div class="unread-dot"></div>' : ''}
+            </div>
+        `).join('');
+    }
+
+    async function sendMsg() {
+        const input = document.getElementById('msg-input');
+        const text = input.value.trim();
+        if(!text) return;
+        input.value = '';
+        try {
+            await fetch('/send-msg', {
+                method: 'POST',
+                body: JSON.stringify({ sender: MY_USER, text: text, recipient: activeChannel }),
+                headers: { 'Content-Type': 'application/json' }
+            });
+            updateChat();
+        } catch (e) {}
+    }
+
+    async function updateChat() {
+        try {
+            const resp = await fetch('/history');
+            const messages = await resp.json();
+            
+            const counts = {};
+            messages.forEach(m => {
+                const ch = (m.recipient === 'all' ? 'all' : (m.sender === MY_USER ? m.recipient : m.sender));
+                counts[ch] = (counts[ch] || 0) + 1;
+            });
+
+            Object.keys(counts).forEach(ch => {
+                if (ch !== activeChannel && counts[ch] > (messageCounts[ch] || 0)) unreadChannels.add(ch);
+                if (ch === activeChannel) messageCounts[ch] = counts[ch];
+            });
+
+            const filtered = messages.filter(m => {
+                if (activeChannel === 'all') return m.recipient === 'all';
+                return (m.recipient === activeChannel && m.sender === MY_USER) || 
+                       (m.recipient === MY_USER && m.sender === activeChannel);
+            });
+
+            if (filtered.length !== lastMsgCount) {
+                const area = document.getElementById('message-area');
+                area.innerHTML = filtered.map(m => `
+                    <div class="message ${m.sender === MY_USER ? 'msg-sent' : 'msg-received'}">
+                        <div style="font-size: 0.65rem; opacity: 0.6; margin-bottom: 4px;">${m.sender}</div>
+                        <div>${m.text}</div>
+                    </div>
+                `).join('');
+                area.scrollTop = area.scrollHeight;
+                lastMsgCount = filtered.length;
+                messageCounts[activeChannel] = counts[activeChannel] || filtered.length;
+            }
+        } catch (e) {}
+    }
+
+    // INITIAL CALLS
+    registerWithTracker().then(() => {
+        updatePeerList();
+        updateChat();
+    });
+    
+    setInterval(updatePeerList, 4000);
+    setInterval(updateChat, 2000);
+</script>
+</body>
+</html>
